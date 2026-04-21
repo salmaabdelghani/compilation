@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Interpreter — Analyseur Flex/Bison</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ═══════════════════════════════════════════
+       ROOT & THEME
+    ═══════════════════════════════════════════ */
+    :root {
+      --bg-base:      #0d1117;
+      --bg-card:      #161b22;
+      --bg-input:     #0d1117;
+      --border:       #30363d;
+      --accent:       #58a6ff;
+      --accent-glow:  rgba(88,166,255,.25);
+      --green:        #3fb950;
+      --red:          #f85149;
+      --orange:       #ffa657;
+      --purple:       #d2a8ff;
+      --yellow:       #e3b341;
+      --text-primary: #e6edf3;
+      --text-muted:   #8b949e;
+      --radius:       12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* ═══════════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════════ */
+    .app-header {
+      background: linear-gradient(135deg, #161b22 0%, #0d1117 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(12px);
+    }
+
+    .app-header .logo {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+    }
+
+    .logo-icon {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, var(--accent), #a371f7);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.2rem;
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+
+    .logo-text h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--accent), #a371f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2;
+    }
+
+    .logo-text span {
+      font-size: .72rem;
+      color: var(--text-muted);
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+
+    /* Status badge */
+    #status-badge {
+      font-size: .78rem;
+      font-weight: 500;
+      padding: .3rem .75rem;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      transition: all .3s ease;
+    }
+
+    #status-badge.ready    { color: var(--green);  border-color: var(--green);  background: rgba(63,185,80,.12); }
+    #status-badge.not-ready{ color: var(--orange); border-color: var(--orange); background: rgba(255,166,87,.12); }
+
+    /* ═══════════════════════════════════════════
+       MAIN LAYOUT
+    ═══════════════════════════════════════════ */
+    .main-container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+    }
+
+    /* ═══════════════════════════════════════════
+       CARD
+    ═══════════════════════════════════════════ */
+    .glass-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: border-color .3s;
+    }
+
+    .glass-card:hover { border-color: #49535e; }
+
+    .card-head {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      font-size: .88rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+
+    .card-head i { font-size: 1rem; }
+
+    /* ═══════════════════════════════════════════
+       TABS
+    ═══════════════════════════════════════════ */
+    .input-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: .85rem 1rem;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: .88rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      transition: all .25s ease;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+
+    .tab-btn:hover { color: var(--text-primary); background: rgba(255,255,255,.03); }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-pane { display: none; padding: 1.25rem; }
+    .tab-pane.active { display: block; }
+
+    /* ── SQL Textarea ── */
+    #sql-input {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .85rem;
+      line-height: 1.6;
+      padding: 1rem;
+      resize: vertical;
+      min-height: 180px;
+      outline: none;
+      transition: border-color .25s;
+    }
+
+    #sql-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    #sql-input::placeholder { color: var(--text-muted); }
+
+    /* ── File Drop Zone ── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all .25s ease;
+      position: relative;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(88,166,255,.05);
+    }
+
+    .drop-zone .drop-icon {
+      font-size: 2.5rem;
+      color: var(--text-muted);
+      margin-bottom: .75rem;
+      display: block;
+    }
+
+    .drop-zone p { color: var(--text-muted); font-size: .9rem; }
+    .drop-zone strong { color: var(--accent); }
+
+    #file-input { 
+      position: absolute; inset: 0; 
+      opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+
+    #file-name {
+      margin-top: .75rem;
+      font-size: .82rem;
+      color: var(--green);
+      display: none;
+    }
+
+    /* ── Action Buttons ── */
+    .action-bar {
+      padding: 1rem 1.25rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: .75rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn-analyze {
+      background: linear-gradient(135deg, var(--accent), #a371f7);
+      border: none;
+      color: #fff;
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      font-size: .9rem;
+      padding: .6rem 1.5rem;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      transition: all .25s ease;
+      box-shadow: 0 4px 15px rgba(88,166,255,.3);
+    }
+
+    .btn-analyze:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(88,166,255,.45);
+    }
+
+    .btn-analyze:active { transform: translateY(0); }
+    .btn-analyze:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    .btn-build {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: .85rem;
+      font-weight: 500;
+      padding: .6rem 1.1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: .45rem;
+      transition: all .25s ease;
+    }
+
+    .btn-build:hover {
+      border-color: var(--orange);
+      color: var(--orange);
+    }
+
+    .btn-clear {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: .85rem;
+      padding: .6rem 1.1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all .25s ease;
+      margin-left: auto;
+    }
+
+    .btn-clear:hover { border-color: var(--red); color: var(--red); }
+
+    /* Spinner */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      display: none;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ═══════════════════════════════════════════
+       STATS BAR
+    ═══════════════════════════════════════════ */
+    #stats-bar {
+      display: none;
+      grid-template-columns: repeat(4, 1fr);
+      gap: .75rem;
+      margin-top: 1.25rem;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: .9rem 1rem;
+      text-align: center;
+      transition: transform .3s;
+    }
+
+    .stat-card:hover { transform: translateY(-2px); }
+
+    .stat-card .stat-num {
+      font-size: 1.8rem;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: .25rem;
+    }
+
+    .stat-card .stat-label {
+      font-size: .72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+
+    .stat-card.sel .stat-num { color: var(--accent); }
+    .stat-card.upd .stat-num { color: var(--orange); }
+    .stat-card.del .stat-num { color: var(--red); }
+    .stat-card.whr .stat-num { color: var(--purple); }
+
+    /* ═══════════════════════════════════════════
+       OUTPUT PANEL
+    ═══════════════════════════════════════════ */
+    #output-panel {
+      display: none;
+      margin-top: 1.25rem;
+    }
+
+    #output-lines {
+      background: #010409;
+      border-radius: 0 0 var(--radius) var(--radius);
+      padding: 1rem 1.25rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .82rem;
+      line-height: 1.8;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+
+    #output-lines::-webkit-scrollbar { width: 6px; }
+    #output-lines::-webkit-scrollbar-track { background: transparent; }
+    #output-lines::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .out-line { display: flex; align-items: flex-start; gap: .75rem; padding: .1rem 0; }
+
+    .out-icon { flex-shrink: 0; width: 18px; text-align: center; margin-top: .05rem; }
+
+    .out-header   { color: var(--accent);   font-weight: 700; }
+    .out-ok       { color: var(--green);    }
+    .out-error-lex{ color: var(--red);      }
+    .out-error-syn{ color: var(--red);      }
+    .out-error-sem{ color: var(--orange);   }
+    .out-error-other { color: var(--red);   }
+    .out-stat     { color: var(--purple);   }
+    .out-info     { color: var(--text-muted); }
+    .out-sep      { color: #30363d;         }
+
+    /* Global error box */
+    #error-box {
+      display: none;
+      background: rgba(248,81,73,.1);
+      border: 1px solid rgba(248,81,73,.4);
+      border-radius: 8px;
+      padding: .85rem 1rem;
+      color: var(--red);
+      font-size: .88rem;
+      margin-top: 1.25rem;
+    }
+
+    /* Build output */
+    #build-output {
+      display: none;
+      background: rgba(63,185,80,.05);
+      border: 1px solid rgba(63,185,80,.25);
+      border-radius: 8px;
+      padding: .85rem 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .78rem;
+      color: var(--green);
+      margin-top: 1.25rem;
+      white-space: pre-wrap;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    /* ═══════════════════════════════════════════
+       PLACEHOLDER / EMPTY STATE
+    ═══════════════════════════════════════════ */
+    .empty-state {
+      text-align: center;
+      padding: 3rem 1rem;
+      color: var(--text-muted);
+    }
+
+    .empty-state i { font-size: 3rem; opacity: .3; display: block; margin-bottom: 1rem; }
+    .empty-state p { font-size: .9rem; }
+
+    /* ═══════════════════════════════════════════
+       ANIMATIONS
+    ═══════════════════════════════════════════ */
+    .fade-in {
+      animation: fadeIn .4s ease both;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ═══════════════════════════════════════════
+       RESPONSIVE
+    ═══════════════════════════════════════════ */
+    @media (max-width: 576px) {
+      #stats-bar { grid-template-columns: repeat(2, 1fr); }
+      .action-bar { flex-direction: column; align-items: stretch; }
+      .btn-clear { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══════════════ HEADER ═══════════════ -->
+  <header class="app-header">
+    <div class="container-fluid px-4">
+      <div class="d-flex align-items-center justify-content-between">
+
+        <div class="logo">
+          <div class="logo-icon">⚡</div>
+          <div class="logo-text">
+            <h1>SQL Interpreter</h1>
+            <span>Flex / Bison Analyser</span>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+          <span id="status-badge" class="not-ready">
+            <i class="bi bi-circle-fill me-1" style="font-size:.5rem;vertical-align:middle;"></i>
+            Vérification…
+          </span>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══════════════ MAIN ═══════════════ -->
+  <main class="main-container">
+
+    <!-- INPUT CARD -->
+    <div class="glass-card fade-in">
+
+      <!-- Tab buttons -->
+      <div class="input-tabs">
+        <button class="tab-btn active" id="tab-query-btn" onclick="switchTab('query')">
+          <i class="bi bi-terminal"></i> Requête SQL
+        </button>
+        <button class="tab-btn" id="tab-file-btn" onclick="switchTab('file')">
+          <i class="bi bi-file-earmark-code"></i> Fichier SQL
+        </button>
+      </div>
+
+      <!-- Tab: Query -->
+      <div class="tab-pane active" id="tab-query">
+        <label style="font-size:.8rem;color:var(--text-muted);margin-bottom:.5rem;display:block;">
+          Entrez une ou plusieurs requêtes SQL (terminez chaque requête par <code style="color:var(--accent)">;</code>)
+        </label>
+        <textarea
+          id="sql-input"
+          placeholder="SELECT * FROM employes;
+SELECT nom, prenom FROM employes WHERE salaire > 2000;
+UPDATE employes SET statut = 'actif' WHERE age > 40;
+DELETE FROM employes WHERE statut = 'inactif';"
+          spellcheck="false"
+        ></textarea>
+      </div>
+
+      <!-- Tab: File -->
+      <div class="tab-pane" id="tab-file">
+        <div class="drop-zone" id="drop-zone">
+          <input type="file" id="file-input" accept=".sql,.txt" />
+          <i class="bi bi-cloud-arrow-up drop-icon"></i>
+          <p><strong>Glissez un fichier</strong> ici ou cliquez pour en sélectionner un</p>
+          <p style="font-size:.78rem;margin-top:.35rem;">Formats acceptés : .sql, .txt — max 2 Mo</p>
+          <div id="file-name"></div>
+        </div>
+      </div>
+
+      <!-- Action buttons -->
+      <div class="action-bar">
+        <button class="btn-analyze" id="btn-analyze" onclick="runAnalysis()">
+          <div class="spinner" id="spinner"></div>
+          <i class="bi bi-play-fill" id="play-icon"></i>
+          Analyser
+        </button>
+
+        <button class="btn-build" id="btn-build" onclick="buildBinary()" title="Recompiler le binaire sql_parser">
+          <i class="bi bi-hammer"></i> Compiler
+        </button>
+
+        <button class="btn-clear" onclick="clearAll()">
+          <i class="bi bi-trash2"></i> Effacer
+        </button>
+      </div>
+    </div>
+
+    <!-- Build output -->
+    <div id="build-output"></div>
+
+    <!-- Error box -->
+    <div id="error-box">
+      <i class="bi bi-exclamation-triangle-fill me-2"></i>
+      <span id="error-text"></span>
+    </div>
+
+    <!-- Stats -->
+    <div id="stats-bar">
+      <div class="stat-card sel">
+        <div class="stat-num" id="stat-select">0</div>
+        <div class="stat-label"><i class="bi bi-search me-1"></i>SELECT</div>
+      </div>
+      <div class="stat-card upd">
+        <div class="stat-num" id="stat-update">0</div>
+        <div class="stat-label"><i class="bi bi-pencil me-1"></i>UPDATE</div>
+      </div>
+      <div class="stat-card del">
+        <div class="stat-num" id="stat-delete">0</div>
+        <div class="stat-label"><i class="bi bi-trash me-1"></i>DELETE</div>
+      </div>
+      <div class="stat-card whr">
+        <div class="stat-num" id="stat-where">0</div>
+        <div class="stat-label"><i class="bi bi-filter me-1"></i>WHERE</div>
+      </div>
+    </div>
+
+    <!-- Output panel -->
+    <div id="output-panel" class="glass-card fade-in">
+      <div class="card-head">
+        <i class="bi bi-terminal-fill" style="color:var(--accent)"></i>
+        Résultats de l'analyse
+      </div>
+      <div id="output-lines">
+        <div class="empty-state">
+          <i class="bi bi-inbox"></i>
+          <p>Aucun résultat pour l'instant.<br>Entrez des requêtes SQL et cliquez sur <strong>Analyser</strong>.</p>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    // ═══════════════════════════════════════════
+    //  State
+    // ═══════════════════════════════════════════
+    let activeTab      = "query";
+    let selectedFile   = null;
+    let isAnalyzing    = false;
+
+    // ═══════════════════════════════════════════
+    //  Startup: check binary status
+    // ═══════════════════════════════════════════
+    async function checkStatus() {
+      try {
+        const res  = await fetch("/api/status");
+        const data = await res.json();
+        const badge = document.getElementById("status-badge");
+        if (data.binary_ready) {
+          badge.textContent = "✓  Binaire prêt";
+          badge.className   = "ready";
+        } else {
+          badge.textContent = "⚠  Binaire absent — compilez d'abord";
+          badge.className   = "not-ready";
+        }
+      } catch {
+        document.getElementById("status-badge").textContent = "⚠  Flask non connecté";
+      }
+    }
+
+    checkStatus();
+
+    // ═══════════════════════════════════════════
+    //  Tab switching
+    // ═══════════════════════════════════════════
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      document.getElementById("tab-" + tab + "-btn").classList.add("active");
+      document.getElementById("tab-" + tab).classList.add("active");
+    }
+
+    // ═══════════════════════════════════════════
+    //  File drop zone
+    // ═══════════════════════════════════════════
+    const dropZone  = document.getElementById("drop-zone");
+    const fileInput = document.getElementById("file-input");
+    const fileNameEl= document.getElementById("file-name");
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) setFile(fileInput.files[0]);
+    });
+
+    dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    function setFile(f) {
+      selectedFile         = f;
+      fileNameEl.textContent = "📄 " + f.name + "  (" + (f.size / 1024).toFixed(1) + " Ko)";
+      fileNameEl.style.display = "block";
+    }
+
+    // ═══════════════════════════════════════════
+    //  Analyze
+    // ═══════════════════════════════════════════
+    async function runAnalysis() {
+      if (isAnalyzing) return;
+
+      hideAll();
+      setLoading(true);
+
+      try {
+        let res;
+
+        if (activeTab === "query") {
+          const query = document.getElementById("sql-input").value.trim();
+          if (!query) { showError("Veuillez entrer au moins une requête SQL."); return; }
+
+          res = await fetch("/api/analyze", {
+            method:  "POST",
+            headers: { "Content-Type": "application/json" },
+            body:    JSON.stringify({ query })
+          });
+        } else {
+          if (!selectedFile) { showError("Veuillez sélectionner un fichier."); return; }
+          const fd = new FormData();
+          fd.append("file", selectedFile);
+          res = await fetch("/api/analyze", { method: "POST", body: fd });
+        }
+
+        const data = await res.json();
+
+        if (!data.success) {
+          showError(data.error || "Erreur inconnue.");
+        } else {
+          renderOutput(data);
+          renderStats(data.stats);
+          checkStatus();
+        }
+
+      } catch (err) {
+        showError("Impossible de joindre le serveur Flask. Vérifiez que app.py est lancé.\n" + err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ═══════════════════════════════════════════
+    //  Compile binary
+    // ═══════════════════════════════════════════
+    async function buildBinary() {
+      const btn = document.getElementById("btn-build");
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner" style="display:inline-block;"></span> Compilation…`;
+
+      const out = document.getElementById("build-output");
+      out.style.display = "none";
+
+      try {
+        const res  = await fetch("/api/build", { method: "POST" });
+        const data = await res.json();
+
+        out.style.display = "block";
+        out.className     = "";
+
+        if (data.success) {
+          out.style.background = "rgba(63,185,80,.05)";
+          out.style.borderColor = "rgba(63,185,80,.25)";
+          out.style.color       = "var(--green)";
+          out.textContent = "✓  Compilation réussie !\n\n" + (data.output || "");
+        } else {
+          out.style.background  = "rgba(248,81,73,.05)";
+          out.style.borderColor = "rgba(248,81,73,.25)";
+          out.style.color       = "var(--red)";
+          out.textContent = "✗  Erreur de compilation :\n\n" + (data.error || "");
+        }
+        checkStatus();
+      } catch (err) {
+        showError("Impossible de contacter le serveur : " + err);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="bi bi-hammer"></i> Compiler`;
+      }
+    }
+
+    // ═══════════════════════════════════════════
+    //  Render output lines
+    // ═══════════════════════════════════════════
+    const TYPE_CFG = {
+      header:      { cls: "out-header",    icon: "═" },
+      ok:          { cls: "out-ok",        icon: "✓" },
+      error_lex:   { cls: "out-error-lex", icon: "✗" },
+      error_syn:   { cls: "out-error-syn", icon: "✗" },
+      error_sem:   { cls: "out-error-sem", icon: "⚠" },
+      error_other: { cls: "out-error-other",icon: "✗" },
+      stat:        { cls: "out-stat",      icon: "•" },
+      separator:   { cls: "out-sep",       icon: " " },
+      info:        { cls: "out-info",      icon: " " },
+    };
+
+    function renderOutput(data) {
+      const panel  = document.getElementById("output-panel");
+      const lines  = document.getElementById("output-lines");
+      panel.style.display = "block";
+
+      if (!data.lines || data.lines.length === 0) {
+        lines.innerHTML = `<div class="empty-state"><i class="bi bi-inbox"></i><p>Aucune sortie générée.</p></div>`;
+        return;
+      }
+
+      lines.innerHTML = data.lines.map(l => {
+        const cfg  = TYPE_CFG[l.type] || TYPE_CFG.info;
+        const text = escHtml(l.text);
+        return `<div class="out-line">
+          <span class="out-icon ${cfg.cls}">${cfg.icon}</span>
+          <span class="${cfg.cls}">${text}</span>
+        </div>`;
+      }).join("");
+
+      // Scroll to top
+      lines.scrollTop = 0;
+    }
+
+    function renderStats(stats) {
+      if (!stats) return;
+      document.getElementById("stats-bar").style.display = "grid";
+      animateNum("stat-select", stats.select || 0);
+      animateNum("stat-update", stats.update || 0);
+      animateNum("stat-delete", stats.delete || 0);
+      animateNum("stat-where",  stats.where  || 0);
+    }
+
+    function animateNum(id, target) {
+      const el  = document.getElementById(id);
+      const dur = 600;
+      const step = Math.ceil(target / (dur / 30));
+      let cur = 0;
+      const iv = setInterval(() => {
+        cur = Math.min(cur + step, target);
+        el.textContent = cur;
+        if (cur >= target) clearInterval(iv);
+      }, 30);
+    }
+
+    // ═══════════════════════════════════════════
+    //  Helpers
+    // ═══════════════════════════════════════════
+    function setLoading(on) {
+      isAnalyzing = on;
+      document.getElementById("btn-analyze").disabled = on;
+      document.getElementById("spinner").style.display  = on ? "block" : "none";
+      document.getElementById("play-icon").style.display = on ? "none" : "inline";
+    }
+
+    function showError(msg) {
+      const box = document.getElementById("error-box");
+      document.getElementById("error-text").textContent = msg;
+      box.style.display = "block";
+    }
+
+    function hideAll() {
+      document.getElementById("error-box").style.display     = "none";
+      document.getElementById("output-panel").style.display  = "none";
+      document.getElementById("stats-bar").style.display     = "none";
+      document.getElementById("build-output").style.display  = "none";
+    }
+
+    function clearAll() {
+      document.getElementById("sql-input").value = "";
+      selectedFile = null;
+      fileInput.value = "";
+      fileNameEl.style.display = "none";
+      hideAll();
+      document.getElementById("output-lines").innerHTML =
+        `<div class="empty-state"><i class="bi bi-inbox"></i><p>Aucun résultat pour l'instant.</p></div>`;
+    }
+
+    function escHtml(str) {
+      return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    // Ctrl+Enter to analyze
+    document.getElementById("sql-input").addEventListener("keydown", e => {
+      if (e.ctrlKey && e.key === "Enter") runAnalysis();
+    });
+  </script>
+
+</body>
+</html>

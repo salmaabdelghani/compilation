@@ -1,0 +1,35 @@
+SELECT * FROM employes;
+
+SELECT DISTINCT e.nom, e.prenom
+FROM employes e
+WHERE e.salaire > 2000
+AND e.ville IN ('Paris', 'Tunis')
+ORDER BY e.nom ASC
+LIMIT 10;
+
+UPDATE employes
+SET salaire = salaire * 1.10,
+    statut = 'actif'
+WHERE age > 40;
+
+UPDATE employes e
+SET e.salaire = e.salaire + 500
+WHERE e.ville = 'Tunis'
+ORDER BY e.salaire DESC
+LIMIT 5;
+
+DELETE FROM employes
+WHERE statut = 'inactif';
+
+DELETE FROM employes
+WHERE age BETWEEN 20 AND 25
+ORDER BY nom ASC
+LIMIT 3;
+
+SELECT nom, prenom
+FROM Employes
+WHERE id_departement = 5;
+
+select * from salma;
+
+
